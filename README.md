@@ -1,15 +1,4 @@
 # TryHackMeLabs
 
-TryHackMe - The Brochure
-
-Hands-on OSINT lab from TryHackMe. Notes from investigating a brochure and learning how publicly available information can reveal hidden details.
-
-Lab: The Brochure
-Used CyberChef to investigate information provided in the challenge
-Practiced analyzing data and identifying useful clues
-Learned how CyberChef can help with OSINT investigations and data analysis
-
-Takeaway: CyberChef is a useful tool for analyzing and transforming data. This lab helped me gain practical experience using it during an OSINT investigation.
-
-Tool: CyberChef
+https://tryhackme.com/p/alexmartinez11?utm_campaign=social_share&utm_medium=social&utm_content=profile&cardVersion=63f93ea01b29&utm_source=copy&share_date=2026-11-29&sharerId=67cd2586bba54ff05d85f565
 
