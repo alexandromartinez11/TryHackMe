@@ -1,14 +1,14 @@
-# TryHackMeLabs_Notes
+# TryHackMeLabs_Notes_AlexMartinez
 
 https://tryhackme.com/p/alexmartinez11?utm_campaign=social_share&utm_medium=social&utm_content=profile&cardVersion=63f93ea01b29&utm_source=copy&share_date=2026-11-29&sharerId=67cd2586bba54ff05d85f565
 
-# TryHackMe Notes — Linux Fundamentals & Networking Basics
+# TryHackMe Notes — Linux Fundamentals, Windows Command Line & Networking Basics
 
 ![Status](https://img.shields.io/badge/status-in--progress-yellow)
 ![Platform](https://img.shields.io/badge/platform-TryHackMe-red)
-![Topic](https://img.shields.io/badge/topic-Linux%20%7C%20Networking%20%7C%20Security-blue)
+![Topic](https://img.shields.io/badge/topic-Linux%20%7C%20Windows%20%7C%20Networking%20%7C%20Security-blue)
 
-Personal notes from working through TryHackMe's Linux Fundamentals series and related networking/security fundamentals. Written up for my own reference and as part of my security learning portfolio.
+Personal notes from working through TryHackMe's Linux Fundamentals series, the Windows Command Line room, and related networking/security fundamentals. Written up for my own reference and as part of my security learning portfolio.
 
 ## Table of Contents
 
@@ -24,6 +24,15 @@ Personal notes from working through TryHackMe's Linux Fundamentals series and re
   - [cron](#scheduling--cron--crontab)
   - [systemctl](#services--systemctl)
   - [Logs](#logs)
+- [Windows Command Line](#windows-command-line)
+  - [System Info](#system-info)
+  - [Files & Folders](#files--folders-windows)
+  - [Redirection](#redirection--and-)
+  - [Network Commands](#network-commands-windows)
+  - [Processes](#processes--tasklist--taskkill)
+  - [Disk & System File Checks](#disk--system-file-checks)
+  - [Shutdown & Restart](#shutdown--restart)
+  - [Linux vs Windows](#linux-vs-windows-cheat-sheet)
 - [Networking Basics](#networking-basics)
   - [OSI Model](#osi-model-layer--devicesprotocols)
   - [Frame vs Packet](#frame-vs-packet)
@@ -191,6 +200,180 @@ Controls background programs (services) like SSH, web servers, firewalls.
 
 ---
 
+## Windows Command Line
+
+Notes from TryHackMe's **Windows Command Line** room. Practiced on a Windows Server VM through an Administrator Command Prompt (`cmd`).
+
+> **Core habit:** run a command, then run `dir` to see what changed.
+
+**Terminal tips**
+
+- `Ctrl + C` — stop whatever is running (e.g. `ping -t`, a long `netstat`)
+- `cls` — clear the screen
+- `help <command>` or `<command> /?` — show help for a command
+- `| more` — pipe long output through `more` so it pauses page by page (`Spacebar` = next page, `Enter` = next line)
+- Typos give `'xyz' is not recognized as an internal or external command` — check spelling first (`tasklist` not `tasklinst`, `chkdsk` not `chkdk`, `taskkill` not `taskill`)
+- Windows flags use a forward slash (`/FI`, `/PID`). The filter flag is `/FI` (letter **I**), not `/F1` (number one)
+
+### System Info
+
+| Command | What it does |
+|---|---|
+| `ver` | Show the Windows OS version (e.g. `Microsoft Windows [Version 10.0.xxxxx.xxxx]`) |
+| `systeminfo` | Detailed OS, host name, processor, memory info |
+| `hostname` | Print the machine's hostname |
+| `set` | Show environment variables, including `Path=` (commands only run if they're in the Path) |
+| `driverquery` | List installed drivers (long output — pipe to `more`) |
+
+> The default prompt also shows the hostname: `user@HOSTNAME C:\path>`
+
+### Files & Folders (Windows)
+
+| Command | What it does | Linux equivalent |
+|---|---|---|
+| `dir` | List files/folders in current directory | `ls` |
+| `dir /a` | Include hidden files | `ls -a` |
+| `dir C:\path` | List a different folder without `cd`-ing into it | `ls /path` |
+| `cd foldername` | Move into a folder | `cd` |
+| `cd ..` | Move **up** one level | `cd ..` |
+| `cd C:\path` | Go to an absolute path (note the colon after the drive letter) | `cd /path` |
+| `tree` | Show folder structure as a tree | `tree` |
+| `tree C:\path /f` | Tree including files | |
+| `type filename` | Print a file's contents | `cat` |
+| `type file \| more` | Show a long file one page at a time | `less` / `more` |
+| `mkdir name` | Make a **folder** | `mkdir` |
+| `rmdir name` | Remove an **empty** folder | `rmdir` |
+| `rmdir /s /q name` | Remove a folder and everything in it, no prompts (**careful**) | `rm -rf` |
+| `copy a.txt b.txt` | Duplicate a file (original stays) | `cp` |
+| `copy a.txt folder` | Copy into another folder | `cp` |
+| `move a.txt folder` | Relocate a file (leaves nothing behind) | `mv` |
+| `move a.txt ..` | Move a file up to the parent folder | `mv` |
+| `del file` / `erase file` | Delete a file — **identical commands**, no Recycle Bin | `rm` |
+
+- `.` = current folder, `..` = parent folder
+- In `dir` output, folders show `<DIR>`; files show a byte size
+- Example: reading a file found with `dir C:\Treasure\Hunt` → `type C:\Treasure\Hunt\flag.txt`
+
+### Redirection (`>` and `>>`)
+
+Same idea as Linux. `echo` is the command that produces the text, and the arrow catches it and puts it in a file.
+
+```cmd
+echo pizza > food.txt        :: creates food.txt (or overwrites it) containing "pizza"
+echo apples >> food.txt      :: adds "apples" as a new line at the end, keeps the rest
+type food.txt                :: read the file back
+echo pizza                   :: no arrow = just prints to screen, creates nothing
+dir > list.txt               :: save a folder listing into a file
+more < food.txt              :: "<" feeds a file INTO a command as input
+```
+
+| Symbol | Meaning |
+|---|---|
+| `>` | Write output to a file. Creates it if missing, **replaces everything** if it exists (no warning, no undo) |
+| `>>` | **Append** to the end of the file. Creates it if missing. Safe when unsure |
+| `<` | Read a file in as input to a command |
+
+- File **name** ≠ file **content**: in `echo pizza > food.txt`, `food.txt` is only the label and `pizza` is what goes inside
+- `mkdir` makes a folder; `echo ... > name.txt` makes a file
+- Back up before overwriting: `copy food.txt food_backup.txt`
+
+### Network Commands (Windows)
+
+| Command | What it does |
+|---|---|
+| `ipconfig` | Show IP configuration |
+| `ipconfig /all` | Full details, including the **Physical Address** (MAC) of each adapter |
+| `getmac` | Show the MAC (physical) address of each adapter (`getmac /v` adds adapter names) |
+| `ping host` | Test if a host responds (stops after 4 tries; `ping -t` runs until `Ctrl+C`) |
+| `netstat` | Show network connections and listening ports (read-only, only looks at *this* machine) |
+| `findstr text` | Filter output for lines containing text (like `grep`) |
+
+**`netstat -abno`** = four flags combined:
+
+- `-a` all connections and listening ports
+- `-b` show the executable behind each connection (needs Administrator)
+- `-n` show numbers instead of resolving names (faster, clearer)
+- `-o` show the owning **PID**
+
+Output columns: Proto, Local Address, Foreign Address, State (`LISTENING`, `ESTABLISHED`, `TIME_WAIT`), PID. With `-b`, the program/service name appears in brackets under each line.
+
+- Example: port **135** → `LISTENING` → service **RpcSs** (hosted in `svchost.exe`) — the RPC Endpoint Mapper
+- Match a PID to a program: `tasklist | findstr <PID>`
+
+> A `ping` to an outside site timing out on a lab VM is normal — TryHackMe VMs are isolated with no internet access. DNS can still resolve the name even though replies never come back.
+
+> `netstat` is a diagnostic, not an attack tool: it **reads** state on the local machine. Port scanners like `nmap` probe *other* machines. Both red and blue teams use `netstat`.
+
+### Processes — tasklist / taskkill
+
+| Command | What it does |
+|---|---|
+| `tasklist` | List running processes with **PID** (like Task Manager in text) |
+| `tasklist \| more` | Page through the long output |
+| `tasklist /svc` | Show which services run inside each process |
+| `tasklist /?` | List all available filters |
+| `tasklist /FI "imagename eq sshd.exe"` | Filter by program name |
+| `tasklist /FI "pid eq 896"` | Filter by process ID |
+| `tasklist /FI "services eq RpcSs"` | Filter by service name |
+| `tasklist /FI "status eq running"` | Filter by state |
+| `tasklist /FI "memusage gt 10000"` | Filter by memory use (KB) |
+| `taskkill /PID 1516` | End the process with PID 1516 |
+| `taskkill /F /PID 1516` | **Force** kill a process that won't stop |
+
+**Filter syntax:** `/FI "field operator value"`
+
+- `/FI` = **Fi**lter
+- `imagename` = the program file behind a process (e.g. `notepad.exe`)
+- Operators: `eq` equals, `ne` not equal, `gt` greater than, `lt` less than
+- If nothing matches: `INFO: No tasks are running which match the specified criteria.` — the command still worked
+
+**Workflow:** `tasklist` to find the PID → `taskkill /PID <number>` to stop it. Be careful killing processes on a live system.
+
+### Disk & System File Checks
+
+| Command | What it does |
+|---|---|
+| `chkdsk` | Check the **disk and file system** (bad sectors, broken file links). Alone, it runs in **read-only mode** — reports only |
+| `chkdsk /f` | Fix file system errors |
+| `chkdsk /r` | Locate bad sectors and recover data (slow; may schedule a scan on restart) |
+| `sfc /scannow` | **System File Checker** — scans protected Windows system files and replaces corrupt/missing ones from a cached good copy |
+
+- `chkdsk` runs in 3 stages: file structure, file name linkage, security descriptors. A healthy result says *"Windows has scanned the file system and found no problems."* The summary reports total disk space, space in files, bad sectors, free space, and bytes per allocation unit.
+- `sfc /scannow` needs an **Administrator** prompt, and the space matters (`sfc /scannow`, not `sfc/scannow`). Results: "did not find any integrity violations" (fine), "found corrupt files and successfully repaired them", or "unable to fix some" (often needs DISM).
+- **Difference:** `chkdsk` checks the *disk*; `sfc` checks *Windows' own files*.
+
+> **Security angle:** attackers sometimes modify system files, and SFC can flag tampering. It is **not** a malware scanner, and an attacker with admin rights can also tamper with the cache it relies on, so a clean result doesn't prove the machine is safe.
+
+### Shutdown & Restart
+
+| Command | What it does |
+|---|---|
+| `shutdown /s` | Shut down |
+| `shutdown /r` | **Restart** |
+| `shutdown /a` | **Abort** a pending shutdown or restart |
+| `shutdown /r /t 0` | Restart immediately (`/t` = delay in seconds) |
+
+> Don't run these on a lab VM unless needed — you'd lose your session.
+
+### Linux vs Windows Cheat Sheet
+
+| Task | Linux | Windows |
+|---|---|---|
+| Where am I / list files | `pwd` / `ls` | `cd` (no argument) / `dir` |
+| Read a file | `cat` | `type` |
+| Copy | `cp` | `copy` |
+| Move/rename | `mv` | `move` |
+| Delete a file | `rm` | `del` / `erase` |
+| Clear screen | `clear` | `cls` |
+| Running processes | `ps` | `tasklist` |
+| Kill a process | `kill <pid>` | `taskkill /PID <pid>` |
+| Network connections | `netstat` / `ss` | `netstat` |
+| Filter output | `grep` | `findstr` |
+| Path separator | `/` | `\` |
+| Command flags | `-a` | `/a` |
+
+---
+
 ## Networking Basics
 
 ### OSI Model (Layer → Devices/Protocols)
@@ -340,4 +523,4 @@ hydra -l admin -P passlist.txt target.thm http-post-form "/login:username=^USER^
 
 ## 📌 Disclaimer
 
-These notes are for personal learning and documentation purposes only. No flags, answers, or room-specific content from TryHackMe are included, in line with their platform guidelines.
+These notes are for personal learning and documentation purposes only. No flags, answers, or room-specific content from TryHackMe are included, in line with their platform guidelines. - Alex
