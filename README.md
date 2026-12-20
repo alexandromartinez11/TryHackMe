@@ -1,14 +1,14 @@
-# TryHackMeLabs_Notes_AlexMartinez
+# TryHackMeLabs_Notes
 
 https://tryhackme.com/p/alexmartinez11?utm_campaign=social_share&utm_medium=social&utm_content=profile&cardVersion=63f93ea01b29&utm_source=copy&share_date=2026-11-29&sharerId=67cd2586bba54ff05d85f565
 
-# TryHackMe Notes — Linux Fundamentals, Windows Command Line & Networking Basics
+# TryHackMe Notes — Linux, Windows CLI, PowerShell & Networking Basics
 
 ![Status](https://img.shields.io/badge/status-in--progress-yellow)
 ![Platform](https://img.shields.io/badge/platform-TryHackMe-red)
-![Topic](https://img.shields.io/badge/topic-Linux%20%7C%20Windows%20%7C%20Networking%20%7C%20Security-blue)
+![Topic](https://img.shields.io/badge/topic-Linux%20%7C%20Windows%20%7C%20PowerShell%20%7C%20Networking%20%7C%20Security-blue)
 
-Personal notes from working through TryHackMe's Linux Fundamentals series, the Windows Command Line room, and related networking/security fundamentals. Written up for my own reference and as part of my security learning portfolio.
+Personal notes from working through TryHackMe's Linux Fundamentals series, the Windows Command Line and Windows PowerShell rooms, and related networking/security fundamentals. Written up for my own reference and as part of my security learning portfolio.
 
 ## Table of Contents
 
@@ -33,6 +33,18 @@ Personal notes from working through TryHackMe's Linux Fundamentals series, the W
   - [Disk & System File Checks](#disk--system-file-checks)
   - [Shutdown & Restart](#shutdown--restart)
   - [Linux vs Windows](#linux-vs-windows-cheat-sheet)
+- [PowerShell](#powershell)
+  - [What PowerShell Is](#what-powershell-is)
+  - [Cmdlets & Verb-Noun](#cmdlets--verb-noun)
+  - [Finding Commands & Help](#finding-commands--help)
+  - [Files & Folders (PowerShell)](#files--folders-powershell)
+  - [Paths](#paths)
+  - [Piping, Filtering & Sorting](#piping-filtering--sorting)
+  - [System & Network Info](#system--network-info)
+  - [Real-Time System Analysis](#real-time-system-analysis)
+  - [Scripting & Invoke-Command](#scripting--invoke-command)
+  - [CMD vs PowerShell](#cmd-vs-powershell)
+  - [Common Mistakes](#common-mistakes)
 - [Networking Basics](#networking-basics)
   - [OSI Model](#osi-model-layer--devicesprotocols)
   - [Frame vs Packet](#frame-vs-packet)
@@ -371,6 +383,230 @@ Output columns: Proto, Local Address, Foreign Address, State (`LISTENING`, `ESTA
 | Filter output | `grep` | `findstr` |
 | Path separator | `/` | `\` |
 | Command flags | `-a` | `/a` |
+
+---
+
+## PowerShell
+
+Notes from TryHackMe's **Windows PowerShell** room. Connected to a Windows Server VM over SSH (it lands in CMD), then typed `powershell`. A prompt starting with `PS` means you're in PowerShell; no `PS` means you're still in CMD.
+
+> **Core loop:** **Get** a pile of items → **pipe** `|` it to a filter → **read** the column you care about.
+
+### What PowerShell Is
+
+- A task automation and configuration management tool: a command-line shell **plus** a scripting language, built on the .NET framework
+- **Object-based:** cmdlets return objects that keep their properties (data) and methods (actions), so there's no need to parse plain text like in CMD
+- Created by Jeffrey Snover and released in 2006; **PowerShell Core** (2016) is open-source and runs on Windows, macOS, and Linux
+- Ways to launch it: Start Menu search, `Win + R` → `powershell`, type `powershell` in a File Explorer address bar, Task Manager → File → Run new task, or type `powershell` from a Command Prompt
+
+### Cmdlets & Verb-Noun
+
+A **cmdlet** (command-let) is a built-in PowerShell command. Names follow **Verb-Noun**: an action plus the thing it acts on.
+
+| Cmdlet | Reads as |
+|---|---|
+| `Get-Date` | **get** the date |
+| `Get-Content` | **get** what's inside a file |
+| `Set-Location` | **set** where I am |
+| `New-Item` | make a **new** item |
+| `Remove-Item` | **remove** an item |
+| `New-LocalUser` | create a **new** local user |
+
+- **Parameters** start with a dash and tell a cmdlet how to run, e.g. `-Path`, `-Name`, `-Property`
+- Old commands like `dir`, `cd`, `type`, and `ls` still work because they're **aliases** (nicknames) for real cmdlets
+
+### Finding Commands & Help
+
+| Need | Command |
+|---|---|
+| List every command | `Get-Command` |
+| Filter by type | `Get-Command -CommandType "Function"` |
+| Find commands by verb | `Get-Command -Name Remove*` (`*` = anything after) |
+| Learn how a cmdlet works | `Get-Help Get-Date` |
+| See usage examples | `Get-Help Get-Date -examples` |
+| List all aliases | `Get-Alias` |
+| What a nickname really is | `Get-Alias echo` (→ `Write-Output`) |
+| Search online modules | `Find-Module -Name "PowerShell*"` |
+| Install a module | `Install-Module -Name "PowerShellGet"` |
+
+> `Find-Module` and `Install-Module` need internet, so they don't work on isolated lab VMs.
+
+**Habit:** if you don't know a command, find it with `Get-Command`, then ask `Get-Help <cmdlet> -examples`.
+
+### Files & Folders (PowerShell)
+
+One set of cmdlets handles both files and folders.
+
+| Job | PowerShell | CMD | Linux |
+|---|---|---|---|
+| List a folder | `Get-ChildItem` | `dir` | `ls` |
+| Go to a folder | `Set-Location` | `cd` | `cd` |
+| Where am I | `Get-Location` | `cd` | `pwd` |
+| Read a file | `Get-Content` | `type` | `cat` |
+| Write text into a file | `Set-Content` | `echo > file` | `echo > file` |
+| Create a file or folder | `New-Item` | `mkdir` | `mkdir` / `touch` |
+| Copy | `Copy-Item` | `copy` | `cp` |
+| Move | `Move-Item` | `move` | `mv` |
+| Delete | `Remove-Item` | `del` / `rmdir` | `rm` |
+
+```powershell
+Get-ChildItem                                          # list the current folder
+Get-ChildItem -Path C:\Users                           # list a different folder
+Get-ChildItem -Recurse -Force                          # include subfolders and hidden items
+Set-Location .\Documents                               # go into a folder
+Set-Location ..                                        # go up one level (no space between the dots)
+New-Item -Path .\practice -ItemType Directory          # make a folder
+New-Item -Path .\practice\a.txt -ItemType File         # make an empty file
+Set-Content -Path .\practice\a.txt -Value "hi there"   # put text in the file
+Get-Content -Path .\practice\a.txt                     # read it back
+Copy-Item -Path .\practice\a.txt -Destination .\practice\b.txt
+Remove-Item -Path .\practice -Recurse                  # delete a folder and everything in it
+```
+
+- `-ItemType` is `Directory` or `File`
+- `Get-ChildItem` lists what's **in a folder**; `Get-Content` shows what's **in a file**
+- In the `Mode` column, `d` = directory and `-a` = a normal file
+
+### Paths
+
+A **path** is the address of a file or folder: the folders you pass through, separated by `\`.
+
+```
+C:\Users\captain\Documents\captain-cabin\ship-flag.txt
+```
+
+- **Full path:** starts at the drive (`C:\...`), works from anywhere
+- **Relative path:** starts from where you are; `.` = this folder, `..` = parent folder
+- `-Path` is the parameter that says which address to use
+
+### Piping, Filtering & Sorting
+
+The **pipe** `|` sends the output of one cmdlet into the next. In PowerShell it passes **objects**, so later cmdlets can filter on properties like size or name.
+
+```powershell
+Get-ChildItem | Sort-Object Length
+Get-ChildItem | Where-Object -Property "Extension" -eq ".txt"
+Get-ChildItem | Where-Object -Property "Name" -like "ship*"
+Get-ChildItem | Select-Object Name,Length
+Get-ChildItem | Where-Object -Property Length -gt 100
+Get-ChildItem | Sort-Object Length -Descending | Select-Object -First 1      # largest file
+Select-String -Path ".\file.txt" -Pattern "hat"                              # search inside a file (like grep)
+```
+
+| Cmdlet | What it does |
+|---|---|
+| `Sort-Object` | Order items by a property |
+| `Where-Object` | Keep only items that pass a test |
+| `Select-Object` | Pick columns or limit how many items |
+| `Select-String` | Search for text inside files (like `grep` / `findstr`); supports regex |
+
+**Comparison operators**
+
+| Operator | Meaning |
+|---|---|
+| `-eq` | equal to |
+| `-ne` | not equal to |
+| `-gt` | greater than (strict) |
+| `-ge` | greater than or equal to |
+| `-lt` | less than (strict) |
+| `-le` | less than or equal to |
+| `-like` | matches a pattern (`*` = wildcard) |
+
+> The pipeline reads like an assembly line: `Get-ChildItem | Where-Object -Property Length -gt 100` = "get all the items, pass them along, keep only those whose size is greater than 100."
+
+**Printing just one value:** wrap the command in parentheses and add `.Property`.
+
+```powershell
+(Get-FileHash -Path .\file.txt).Hash
+```
+
+### System & Network Info
+
+| Question | PowerShell | Old command |
+|---|---|---|
+| What is this computer? | `Get-ComputerInfo` | `systeminfo` |
+| Who has accounts on it? | `Get-LocalUser` | `net user` |
+| What's its network setup? | `Get-NetIPConfiguration` | `ipconfig` |
+| What IPs does it have (including inactive)? | `Get-NetIPAddress` | `ipconfig /all` |
+
+```powershell
+Get-LocalUser | Where-Object -Property Enabled -eq True      # only enabled accounts
+Get-LocalUser -Name someuser | Format-List *                 # every property, including Description
+Get-ComputerInfo | Select-Object WindowsProductName          # one field from a long list
+```
+
+- `Format-List *` shows every property as `Name : Value`, so long text isn't cut off
+- Checking local users is a quick security step: look for accounts that shouldn't exist, and read their descriptions
+
+### Real-Time System Analysis
+
+| Question | PowerShell | CMD |
+|---|---|---|
+| What's running? | `Get-Process` | `tasklist` |
+| What background services exist? | `Get-Service` | `sc query state= all` |
+| Who is it talking to? | `Get-NetTCPConnection` | `netstat -ano` |
+| Has a file changed? | `Get-FileHash` | `certutil -hashfile <file> SHA256` |
+| Is anything hidden in a file? | `Get-Item -Path <file> -Stream *` | `dir /r` |
+
+```powershell
+Get-Process | Where-Object -Property ProcessName -eq cmd
+Get-Process -Id 1444                                         # which program owns PID 1444
+Stop-Process -Id 1234                                        # PowerShell's taskkill
+Get-Service | Where-Object -Property Status -eq Running
+Get-NetTCPConnection | Where-Object -Property State -eq Listen
+Get-FileHash -Path .\file.txt                                # default algorithm: SHA256
+(Get-Service | Where-Object -Property DisplayName -like "*keyword*").Name
+```
+
+- **Services:** programs that run in the background. `Name` is the real short name; `DisplayName` is the friendly label (which can be changed or tampered with). Search by DisplayName, then read the **Name** column.
+- **`Get-NetTCPConnection` columns:** LocalAddress, LocalPort, RemoteAddress, RemotePort, State (`Listen` = waiting, `Established` = active), AppliedSetting, and **OwningProcess** (the PID of the process that owns the connection)
+- **Linking tools:** a connection shows a PID in `OwningProcess` → `Get-Process -Id <PID>` shows the program behind it. This is how responders spot malware phoning home.
+- **File hash:** a fixed-length fingerprint of a file's contents. The same file always gives the same hash; changing even one character changes it completely. Used for integrity checks and tamper detection.
+- **Alternate Data Streams (ADS):** on NTFS, a file can carry hidden extra data. `:$DATA` is the normal content; any other named stream is an ADS. Attackers can hide data this way.
+
+### Scripting & Invoke-Command
+
+- A **script** is a text file of commands run in order, a to-do list for the computer
+- Blue team: log analysis, anomaly detection, extracting IOCs, scanning for intrusions
+- Red team: enumeration, remote command execution, obfuscated scripts
+- Admins: integrity checks, configuration management, enforcing security policy
+
+**`Invoke-Command`** runs commands on a local or **remote** computer.
+
+```powershell
+Invoke-Command -FilePath c:\scripts\test.ps1 -ComputerName Server01
+Invoke-Command -ComputerName Server01 -Credential Domain01\User01 -ScriptBlock { Get-Culture }
+Invoke-Command -ComputerName Server01 -ScriptBlock { Get-Service }     # no credentials needed
+```
+
+- `-ComputerName` = which machine
+- `-Credential` = which login to use
+- `-ScriptBlock { ... }` = the command to run, inside curly braces
+- Admins use it for remote management; attackers use it to run commands on machines they've reached
+
+### CMD vs PowerShell
+
+| Use CMD when | Use PowerShell when |
+|---|---|
+| You want one quick, simple command (`ping`, `ipconfig`, `netstat`) | You need to filter, sort, or count results |
+| PowerShell is blocked or you only have a basic shell | You're managing users, services, or Active Directory |
+| You're running an old `.bat` script | You want to automate or script something |
+| You're following a guide written with classic commands | You're working with many items at once |
+
+- CMD passes **plain text**; PowerShell passes **objects**, so filters like `Status -eq Running` work directly on real properties
+- Many CMD commands also run inside PowerShell, either as programs (`ping`, `ipconfig`, `netstat`) or as aliases (`dir`, `cd`, `type`)
+- Both are widely used in security work: PowerShell is built in and powerful, so attackers and defenders both rely on it
+
+### Common Mistakes
+
+- **Prompt has no `PS`:** you're in CMD. Type `powershell` first, or PowerShell commands will fail.
+- **Placeholders are blanks:** `filename.txt` or `____` in an example must be replaced with a real name.
+- **Parentheses come in pairs:** `(Get-Service ...).Name` needs the opening `(`, or you get `Unexpected token ')'`.
+- **Spacing matters:** `Set-Location ..` has a space before the dots and none between them.
+- **Quotes vs no quotes:** some answer boxes say to avoid quotes. The command in the terminal often still needs them.
+- **Answer boxes want the result,** not the command (unless the question asks for a command).
+- **Case:** PowerShell ignores case for cmdlets, parameters, `-eq`, and `-like` (`-ceq` / `-clike` are case-sensitive), but answer boxes may be strict.
+- **Lab restarts change the IP:** reconnect to the new address shown in the room.
 
 ---
 
