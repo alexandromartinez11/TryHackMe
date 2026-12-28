@@ -76,6 +76,14 @@ Personal notes from working through TryHackMe's Linux Fundamentals series, the W
   - [System Configuration (msconfig)](#system-configuration-msconfig)
   - [Computer Management](#computer-management)
 - [Active Directory Basics](#active-directory-basics)
+- [Nmap: Network Scanning](#nmap-network-scanning)
+  - [Host Discovery](#host-discovery-whos-online)
+  - [Port Scans](#port-scans)
+  - [Choosing Which Ports](#choosing-which-ports)
+  - [Service & OS Detection](#service--os-detection)
+  - [Timing & Performance](#timing--performance)
+  - [Verbosity & Saving Output](#verbosity--saving-output)
+  - [Nmap Cheat Sheet](#nmap-cheat-sheet)
 
 ---
 
@@ -1013,6 +1021,132 @@ Set-ADUser -ChangePasswordAtLogon $true -Identity sophie -Verbose   # force a re
 ```
 
 > **Security angle:** least privilege is the theme — delegate only the task needed, keep privileged accounts off workstations, and protect Domain Controllers above all.
+
+---
+
+## Nmap: Network Scanning
+
+Notes from the TryHackMe Nmap room. **Nmap** ("Network Mapper") is a free tool that answers three questions about a network:
+
+1. **Who's online?** Which hosts are up (`-sn`)
+2. **Which ports are open?** Which TCP/UDP ports accept connections
+3. **What's behind them?** Which service and version is running (`-sV`), and the OS (`-O`)
+
+It works by sending small packets to a target and reading what comes back. Only scan machines you own or have permission to scan (e.g. TryHackMe lab machines) — scanning without permission is illegal even when a port is wide open.
+
+> **Root vs non-root:** run Nmap as **root / `sudo`** so it can craft raw packets. Without root, Nmap falls back to the TCP **connect scan** (`-sT`), since the stealthy SYN scan needs raw-packet privileges. In the AttackBox you're already root, so you get `-sS` by default.
+
+**Specifying targets:**
+
+| Form | Example | Meaning |
+|---|---|---|
+| Range | `192.168.0.1-10` | `.1` through `.10` |
+| Subnet | `192.168.0.1/24` | the whole `.0`–`.255` block |
+| Hostname | `example.thm` | resolved to an IP |
+
+> **CIDR quick math:** an IPv4 address is 32 bits. `/27` fixes the first 27 and leaves 5 host bits → 2⁵ = **32 addresses**. Counting from `.0`, `192.168.0.0/27` runs `.0`–`.31`. Likewise `/28` leaves 4 bits → 16 addresses (`.0`–`.15`).
+
+### Host Discovery (who's online)
+
+- **`nmap -sn <target>`** — ping scan: find live hosts *without* scanning their ports (less noisy)
+- **Local network** (same Ethernet/WiFi): Nmap sends **ARP requests**; replies include the **MAC address**, which hints at the device vendor
+- **Remote network** (behind a router): ARP can't cross routers, so Nmap sends ICMP echo, ICMP timestamp, a TCP SYN to 443 and a TCP ACK to 80; any reply means the host is up
+- **`nmap -sL <target>`** — list scan: only lists the addresses that *would* be scanned, without scanning them (handy to confirm a target range)
+
+### Port Scans
+
+A **network service** is any process listening on a TCP or UDP port (web → 80/443, DNS → 53, etc.). TCP and UDP each have 65,535 ports.
+
+| Option | Scan | How it works |
+|---|---|---|
+| `-sT` | TCP **connect** | Completes the full three-way handshake, then tears it down. More likely to be logged. The default for a non-root user. |
+| `-sS` | TCP **SYN** (stealth) | Sends only the SYN; on a SYN-ACK it replies RST instead of finishing the handshake. Fewer logs. Default when run as root. |
+| `-sU` | **UDP** | For connectionless services (DNS, DHCP, NTP, SNMP, VoIP). Closed ports reply with ICMP "port unreachable". |
+
+> Reading the reply: a **SYN-ACK** means the port is open; a **RST-ACK** means it's closed — the same "SA = open, RA = closed" idea as in firewall labs.
+
+### Choosing Which Ports
+
+By default Nmap scans the **1,000 most common** ports. To change that:
+
+| Option | What it scans |
+|---|---|
+| `-p 80` | a single port |
+| `-p 22,80,443` | a specific list |
+| `-p 1-100` | a range |
+| `-p-` | **all** 65,535 ports (same as `-p1-65535`) — most thorough |
+| `-F` | fast mode: the 100 most common ports |
+| `--top-ports 10` | the N most common ports |
+| `-p 1-1023` | the "well-known" ports |
+
+> A common approach is a quick scan first, then `-p-` to catch anything running on an unusual port. A service on an odd port isn't hidden — a full scan still finds it.
+
+### Service & OS Detection
+
+Knowing a port is open doesn't tell you *what* is behind it.
+
+| Option | Detects |
+|---|---|
+| `-sV` | **service & version** — adds a `VERSION` column (e.g. `OpenSSH 8.9p1`) |
+| `-O` | **operating system** — an educated guess from how the host replies (not perfectly accurate) |
+| `-A` | all-in-one: OS detection, version detection, traceroute and more (slower, noisier) |
+| `-Pn` | **skip host discovery** — treat the host as up and scan it even if it doesn't answer pings |
+| `-n` | **no reverse DNS** — don't look up a name for each IP, so the scan runs faster |
+
+- `-sV` sends extra probes to every open port, so it's slower than a plain port scan — be patient. If it warns about `mass_dns` or seems stuck, add `-n` and rerun.
+- **Why versions matter:** an exact name + version lets you look up known vulnerabilities; defenders use the same info to decide what to patch.
+
+> **Easy to mix up:** lowercase **`-o`** is for *output* (saving, always takes a format letter) while capital **`-O`** (letter O, not zero) is *OS detection*. Likewise `-sV` must be capital V (`-sv` errors).
+
+### Timing & Performance
+
+| Option | Meaning |
+|---|---|
+| `-T<0-5>` | timing template: **0 paranoid, 1 sneaky, 2 polite, 3 normal, 4 aggressive, 5 insane** (faster = noisier). `-T3` is the default; `-T4` is fine for labs. The name form is accepted too, e.g. `-T aggressive` / `-Taggressive` |
+| `--min-parallelism` / `--max-parallelism` | how many probes run at once |
+| `--min-rate` / `--max-rate` | packets per second (applies to the whole scan, not per host) |
+| `--host-timeout <time>` | give up on a slow host after this long (e.g. `5m`) |
+
+> Faster scans are easier to notice and can miss ports on a lossy network, so speed is a trade-off, not a free win.
+
+### Verbosity & Saving Output
+
+**Seeing more while it runs:**
+- **`-v`** — verbose: shows progress and reports open ports as they're found (stack it: `-vv`, or `-v2`). Useful on long scans so you can start on an open port while the rest finishes.
+- **`-d`** — debugging output (up to `-d9`); rarely needed, mainly for working out why a scan is behaving oddly.
+
+**Saving the report** (lowercase `-o` + a format letter):
+
+| Option | Format | Good for |
+|---|---|---|
+| `-oN <file>` | Normal (human-readable) text | reading yourself |
+| `-oX <file>` | XML | loading into other tools |
+| `-oG <file>` | Grepable (one line per host) | `grep` / `awk` |
+| `-oA <basename>` | All three at once | writes `.nmap`, `.xml`, `.gnmap` |
+
+```bash
+nmap -v -oN myscan.txt 10.10.10.10   # scan with progress, save normal output
+cat myscan.txt                        # read the saved report back
+```
+
+> Saving scans is a good habit — it makes writing up notes and re-finding results much easier.
+
+### Nmap Cheat Sheet
+
+```bash
+nmap -sn 192.168.0.0/24          # who's online (no port scan)
+nmap -sL 192.168.0.0/24          # just list the targets
+sudo nmap <ip>                   # default: 1,000 common ports, SYN scan as root
+sudo nmap -p- <ip>               # all 65,535 TCP ports
+sudo nmap -sU <ip>               # UDP scan
+sudo nmap -sV -n -p 8008 <ip>    # service/version on one port, no DNS lookup
+sudo nmap -O <ip>                # OS detection
+sudo nmap -A <ip>                # OS + version + traceroute
+sudo nmap -Pn <ip>               # scan even if host seems down
+sudo nmap -T4 -v -oN scan.txt <ip>   # faster, verbose, saved to a file
+```
+
+> **Reading an address in a browser:** `http://IP:PORT/` — `http://` = treat it as a website, the IP = which machine, `:PORT` (a **colon**, not a slash) = which port, `/` = the main page. So a web service found on an odd port like 8008 is reached at `http://<ip>:8008/`.
 
 ---
 
