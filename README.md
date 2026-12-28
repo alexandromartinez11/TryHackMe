@@ -59,6 +59,23 @@ Personal notes from working through TryHackMe's Linux Fundamentals series, the W
   - [Caesar Cipher](#caesar-cipher)
   - [Gobuster / Hydra](#directorypassword-brute-forcing)
   - [TLS Encryption](#symmetric-vs-asymmetric-encryption-httpstls)
+- [Linux Shells & Scripting](#linux-shells--scripting)
+  - [Types of Shells](#types-of-shells-bash-fish-zsh)
+  - [Shell Scripting](#shell-scripting)
+- [Networking: Core Protocols](#networking-core-protocols)
+  - [Telnet](#telnet)
+  - [ICMP: ping & traceroute](#icmp-ping--traceroute)
+  - [DHCP (DORA)](#dhcp-dora)
+  - [IP Addressing, NAT & Routing](#ip-addressing-nat--routing)
+  - [FTP](#ftp--file-transfer)
+  - [Email: SMTP, POP3, IMAP](#email-smtp-pop3--imap)
+- [Traffic Analysis](#traffic-analysis)
+  - [tcpdump](#tcpdump)
+  - [Wireshark Basics](#wireshark-basics)
+- [Windows Fundamentals](#windows-fundamentals)
+  - [System Configuration (msconfig)](#system-configuration-msconfig)
+  - [Computer Management](#computer-management)
+- [Active Directory Basics](#active-directory-basics)
 
 ---
 
@@ -754,6 +771,248 @@ hydra -l admin -P passlist.txt target.thm http-post-form "/login:username=^USER^
 
 - **Asymmetric** (public/private key): used briefly during the handshake to securely agree on a shared secret
 - **Symmetric** (e.g. AES): used for all actual bulk data afterward — much faster
+
+---
+
+## Linux Shells & Scripting
+
+Notes from the TryHackMe shell and scripting rooms. A **shell** is the program that takes the commands you type and hands them to the operating system.
+
+### Types of Shells (Bash, Fish, Zsh)
+
+- See which shell you're in: `echo $SHELL`
+- List installed shells: `cat /etc/shells`
+- Switch for the session: type the shell's name (e.g. `zsh`); make it permanent with `chsh -s /usr/bin/zsh`
+
+| Feature | Bash (Bourne Again Shell) | Fish (Friendly Interactive Shell) | Zsh (Z Shell) |
+|---|---|---|---|
+| Default? | Default on most distros | Not default | Not default |
+| Scripting | Widely compatible, lots of docs | Limited | Excellent (Bash-like + extras) |
+| Tab completion | Basic | Advanced, suggestion-based | Extendable via plugins |
+| Auto spell-correct | No | Yes | Yes |
+| Syntax highlighting | No (needs plugins) | Built-in | Via plugins |
+| Customization | Basic | Good (interactive tools) | Advanced (oh-my-zsh) |
+
+- `history` shows the commands run in the current session (up/down arrows recall them)
+
+### Shell Scripting
+
+A **script** is a text file of commands run in order — a to-do list for the computer. Scope here is Bash scripts (`.sh`).
+
+```bash
+#!/bin/bash                 # shebang: tells the OS which interpreter to use
+echo "Hey, what's your name?"
+read name                   # read stores user input in a variable
+echo "Welcome, $name"       # $name reads the variable back
+```
+
+- Make it runnable: `chmod +x first_script.sh`
+- Run it: `./first_script.sh` (the `./` means "this directory"; without it the shell only searches `$PATH`)
+
+**Loops** repeat a task:
+
+```bash
+#!/bin/bash
+for i in {1..10}; do
+  echo $i
+done
+```
+
+**Conditionals** run code only when a test passes:
+
+```bash
+#!/bin/bash
+read name
+if [ "$name" = "Stewart" ]; then
+  echo "Access granted"
+else
+  echo "Not authorized"
+fi                          # fi closes the if block
+```
+
+- **Comments** start with `#` and are ignored when the script runs — use them to explain the tricky parts
+- Scripting isn't shell-only: the same logic can be written in Python, etc.
+
+> **Security angle:** attackers automate enumeration and exploitation with scripts; defenders automate log parsing, IOC extraction and intrusion scanning. Reading an unfamiliar script before running it is a basic safety habit.
+
+---
+
+## Networking: Core Protocols
+
+Notes from the Networking Core Protocols and related rooms. These are the application-layer protocols that sit on top of TCP/IP.
+
+### Telnet
+
+- `telnet <ip> <port>` opens a **plain TCP connection** to any port, so you can type a request by hand and read the raw reply
+- Sends everything (including passwords) in **cleartext** — SSH replaced it for real remote admin
+- Still useful for banner-grabbing / checking what a service says about itself
+- Always give the port; without one, telnet defaults to port 23
+- Escape a stuck session with `Ctrl + ]`, then `quit`
+
+Typing an HTTP request by hand over telnet:
+
+```
+GET / HTTP/1.1
+Host: example.thm
+<blank line>
+```
+
+> The blank line tells the server the request is complete. HTTP/1.1 **requires** the `Host:` line because one server can host many sites on one IP.
+
+### ICMP: ping & traceroute
+
+ICMP is used for network diagnostics and error reporting.
+
+- **`ping <host>`** — sends an ICMP **Echo Request** (Type 8); a live host replies with an **Echo Reply** (Type 0). Measures round-trip time (RTT). `ping -c 4` stops after 4 packets.
+- Packet sizes: Linux `ping` sends **56 bytes** of data by default → `56(84)` (56 + 8-byte ICMP header + 20-byte IP header). Windows defaults to **32 bytes**. Always read the size from the capture you're actually asked about.
+- **`traceroute <host>`** (Linux) / **`tracert`** (Windows) — maps the routers along the path. It sends packets with **TTL = 1, 2, 3…**; each router that drops a packet (TTL hits 0) replies with an ICMP **Time Exceeded** (Type 11), revealing itself.
+- A `* * *` line means a router didn't respond (dropped silently or blocked ICMP).
+
+### DHCP (DORA)
+
+DHCP auto-configures a device's network settings (IP + subnet mask, gateway, DNS). It's an application-layer protocol over UDP — **server listens on port 67, client sends from port 68**.
+
+**DORA** — the four-step exchange:
+
+| Step | Message | What happens |
+|---|---|---|
+| **D**iscover | `DHCPDISCOVER` | Client broadcasts looking for a server |
+| **O**ffer | `DHCPOFFER` | Server offers an available IP |
+| **R**equest | `DHCPREQUEST` | Client says it accepts the offered IP |
+| **A**cknowledge | `DHCPACK` | Server confirms the lease |
+
+- During Discover/Request the client has no IP yet, so it sends from **`0.0.0.0`** to the broadcast address **`255.255.255.255`** (and MAC broadcast `ff:ff:ff:ff:ff:ff`)
+
+### IP Addressing, NAT & Routing
+
+- An IPv4 address is **4 octets / 32 bits**; each octet is 0–255. Roughly 4 billion possible addresses.
+- Per subnet, `.0` is the **network address** and `.255` the **broadcast address**
+- A **subnet mask** (`255.255.255.0`, aka `/24`) says which part of the address is the network and which is the host. `/24` = first three octets fixed, hosts range `.1`–`.254`.
+- Look up your config: `ipconfig` (Windows), `ifconfig` or `ip a s` (Linux)
+- **Private ranges** (RFC 1918, not routable on the internet): `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`
+- **NAT** lets many private devices share one public IP. The router keeps a table mapping *internal IP + port* ↔ *external IP + port*. (Sharing one public IP across devices via ports is technically **PAT / NAT overload**.) A 16-bit port field means one public IP can track **~65 thousand** connections at once.
+- **Routing:** a router forwards packets toward their destination at Layer 3, usually across several hops. OSPF and similar protocols let routers share topology and pick efficient paths.
+
+### FTP — File Transfer
+
+- FTP transfers files between client and server; like telnet, classic FTP is **cleartext**
+- Standard web/file transfer alternatives seen in these rooms: `wget http://host/file`, `scp` (over SSH), and a quick `python3 -m http.server` (serves the current directory on port 8000)
+
+### Email: SMTP, POP3 & IMAP
+
+| Protocol | Role |
+|---|---|
+| **SMTP** | **Sending** mail (client → server, and server → server) |
+| **POP3** | **Receiving** — downloads mail to one device, typically removes it from the server |
+| **IMAP** | **Receiving / synchronizing** — keeps mail on the server so multiple devices stay in sync |
+
+> Like HTTP and FTP, these were designed in cleartext and have secure (TLS) variants. You can poke at them with telnet to see the raw protocol conversation.
+
+---
+
+## Traffic Analysis
+
+Notes from the tcpdump, Wireshark and secure-protocols rooms. GUIs normally hide the actual protocol "conversations" — capturing traffic is the best way to understand how networks really work.
+
+### tcpdump
+
+Command-line packet capture, built on the `libpcap` library (C/C++, Unix; `winpcap`/`npcap` on Windows).
+
+| Option | Meaning |
+|---|---|
+| `-i INTERFACE` | Capture on an interface (`-i any` = all; find names with `ip a s`) |
+| `-w FILE` | Write packets to a file (use `.pcap`; nothing scrolls on screen) |
+| `-r FILE` | Read packets back from a file |
+| `-c COUNT` | Stop after COUNT packets (otherwise runs until `Ctrl+C`) |
+| `-n` / `-nn` | Don't resolve IPs (`-n`) or IPs **and** ports (`-nn`) |
+| `-v` / `-vv` / `-vvv` | Increasingly verbose output |
+
+```bash
+tcpdump -i eth0 -c 50 -v        # capture & show 50 packets on eth0, verbose
+tcpdump -i wlo1 -w data.pcap    # capture to a file until Ctrl+C
+tcpdump -i any -nn              # all interfaces, no name/port resolution
+```
+
+### Wireshark Basics
+
+GUI traffic analyser. **Not** an IDS — it reads packets, it doesn't modify them or detect anomalies on its own; interpretation relies on the analyst.
+
+**Three packet panes:**
+- **Packet List** — one summary line per packet (source, destination, protocol, info)
+- **Packet Details** — full protocol breakdown of the selected packet
+- **Packet Bytes** — hex + ASCII of the raw packet
+
+**Core workflow — "if you can click on it, you can filter it":**
+- **Apply as Filter** (right-click a field) — filter on one value
+- **Conversation Filter** — show only packets between the same two IPs/ports
+- **Follow Stream** (Analyse → Follow TCP/UDP/HTTP Stream) — reconstruct the application-level exchange; client traffic is red, server blue. Great for reading cleartext usernames/passwords and transferred data.
+
+**Display filter examples:**
+
+```
+http                       # by protocol name (also: dns, arp, ftp, smtp, dhcp...)
+tcp.port == 80             # by port
+ip.addr == 192.168.1.2     # by IP
+```
+
+**Useful features:** Find Packet (Edit → Find, by string/hex/regex), Mark Packet, Packet Comments, Export Objects (pull transferred files out of a capture: HTTP, SMB, TFTP…), and **Expert Info** (Analyse → Expert Information) which flags Chat/Note/Warn/Error events like checksum errors and malformed packets.
+
+> **Decrypting TLS:** HTTPS is just HTTP over TLS, so Wireshark shows "Application Data" rather than readable HTTP. If you have the session keys (e.g. an `SSLKEYLOGFILE` / `ssl-key.log`), point Wireshark at it under *Preferences → Protocols → TLS → (Pre)-Master-Secret log filename*, and it decrypts the TLS packets — a reminder of why key material must be protected.
+
+---
+
+## Windows Fundamentals
+
+Notes from the Windows Fundamentals rooms (practiced on a Windows Server VM). These are the built-in tools for inspecting and configuring the system.
+
+### System Configuration (msconfig)
+
+`msconfig` has five tabs:
+
+| Tab | Purpose |
+|---|---|
+| General | Choose how Windows boots: Normal, Diagnostic, or Selective |
+| Boot | Boot options for the OS |
+| Services | Every configured service and its state (running/stopped) |
+| Startup | On Windows **client** PCs, points you to Task Manager; on Windows **Server** it's empty — check the Startup folder via `Win + R` → `shell:startup` |
+| Tools | Launch other admin/config utilities, with a description and the command for each |
+
+- **Advanced System Settings** → Performance → page file (virtual memory used when RAM is full), and Startup & Recovery → crash dump type (Automatic / Kernel / Small 256 KB / Complete / None)
+
+### Computer Management
+
+`compmgmt.msc` groups many tools under **System Tools**, **Storage**, and **Services and Applications**:
+
+- **Task Scheduler** — runs programs/scripts automatically on a trigger (at logon, on a schedule, or once). *Attackers abuse scheduled tasks for persistence, so it's a standard thing to check on a suspect host.*
+- **Event Viewer** — the system's audit trail of logged events (under Windows Logs); used to diagnose issues and investigate activity
+- **Shared Folders** — shares (including default admin shares `C$`, `ADMIN$`), current Sessions, and Open Files
+- **Local Users and Groups** (`lusrmgr.msc`), **Performance Monitor** (`perfmon`), **Device Manager**
+- **Disk Management** (new drives, extend/shrink partitions, drive letters) and the **Services** console (each service's real Name vs friendly DisplayName, executable path, and Startup type: Automatic / Manual / Disabled)
+
+---
+
+## Active Directory Basics
+
+Notes from the Active Directory basics room (THM domain on a Windows Server lab). AD centrally manages users, computers and policy in a Windows network.
+
+**Common device types in a domain:**
+
+| Type | Role |
+|---|---|
+| Workstations | Where regular users log in and work — should never have a privileged user signed in |
+| Servers | Provide services to users/other servers |
+| Domain Controllers | Manage the domain; the most sensitive devices (they hold hashed passwords for every account) |
+
+- **Organizational Units (OUs)** group objects so policy can be applied per group. A tidy setup creates separate OUs for **Workstations** and **Servers** (Domain Controllers get their own OU automatically), then moves machines out of the default Computers container.
+- **Delegation of Control** lets you grant a limited admin task (e.g. "reset user passwords and force change at next logon") to a non-admin user, without handing over full rights.
+- **Resetting a password with PowerShell** (useful when a delegated user can't open AD Users and Computers):
+
+```powershell
+Set-ADAccountPassword sophie -Reset -NewPassword (Read-Host -AsSecureString -Prompt 'New Password') -Verbose
+Set-ADUser -ChangePasswordAtLogon $true -Identity sophie -Verbose   # force a reset at next logon
+```
+
+> **Security angle:** least privilege is the theme — delegate only the task needed, keep privileged accounts off workstations, and protect Domain Controllers above all.
 
 ---
 
