@@ -84,6 +84,12 @@ Personal notes from working through TryHackMe's Linux Fundamentals series, the W
   - [Timing & Performance](#timing--performance)
   - [Verbosity & Saving Output](#verbosity--saving-output)
   - [Nmap Cheat Sheet](#nmap-cheat-sheet)
+- [Cryptography Basics](#cryptography-basics)
+  - [Core Terms](#core-terms)
+  - [Caesar Cipher & Brute Force](#caesar-cipher--brute-force)
+  - [Symmetric Encryption](#symmetric-encryption)
+  - [Asymmetric Encryption](#asymmetric-encryption)
+  - [Maths: XOR & Modulo](#maths-xor--modulo)
 
 ---
 
@@ -1147,6 +1153,91 @@ sudo nmap -T4 -v -oN scan.txt <ip>   # faster, verbose, saved to a file
 ```
 
 > **Reading an address in a browser:** `http://IP:PORT/` — `http://` = treat it as a website, the IP = which machine, `:PORT` (a **colon**, not a slash) = which port, `/` = the main page. So a web service found on an odd port like 8008 is reached at `http://<ip>:8008/`.
+
+---
+
+## Cryptography Basics
+
+Notes from the TryHackMe Cryptography Basics room. (The [Security Concepts](#security-concepts) section above has quick-reference versions of Caesar and symmetric/asymmetric; this is the fuller write-up.)
+
+### Core Terms
+
+| Term | Meaning |
+|---|---|
+| **Plaintext** | The original, readable data before encryption — a message, a document, an image, any binary data |
+| **Ciphertext** | The scrambled, unreadable output after encryption. Ideally it leaks nothing but the approximate size |
+| **Cipher** | The algorithm that converts plaintext ↔ ciphertext (usually designed by a mathematician) |
+| **Key** | A string of bits the cipher uses to encrypt/decrypt. The cipher is public; the **key** is what stays secret (except a public key in asymmetric crypto) |
+| **Encryption** | Plaintext → ciphertext, using a cipher + key |
+| **Decryption** | Ciphertext → plaintext, using a cipher + key |
+
+> A core principle: the cipher is assumed to be public knowledge. Security comes from the **key**, not from hiding the algorithm. Recovering the plaintext without the key should be practically infeasible.
+
+### Caesar Cipher & Brute Force
+
+One of the simplest historical ciphers (1st century BCE): **shift each letter by a fixed number** (the key).
+
+- Plaintext `TRYHACKME`, key `3` (right shift) → `WUBKDFNPH` (T→W, R→U, …; wraps around after Z)
+- Decrypt by shifting **left** by the same key
+
+**Why it's insecure today:** there are only **25 possible keys** (a shift of 26 changes nothing), so you can brute-force it by hand — try each shift until readable text appears. Don't assume the key is 3. Messages often drop spaces, so read the output as one run of letters. Online tools (e.g. Cryptii) just try all 25 for you.
+
+> Other historical ciphers you'll hear about: the **Vigenère** cipher (16th c.), the **Enigma** machine (WWII), and the **one-time pad** (Cold War).
+
+### Symmetric Encryption
+
+**One shared key** encrypts *and* decrypts — also called **private key** cryptography. Fast, but the challenge is getting the key to the other party over a secure channel (you can email a password-protected file, but emailing the password to the same mailbox defeats the point — you'd need a separate channel, e.g. in person).
+
+> Analogy: a house key you copy for a friend. Whoever holds a copy can lock and unlock.
+
+| Cipher | Key size | Notes |
+|---|---|---|
+| **DES** | 56-bit | Standard in 1977; a key was cracked in under 24 hours in 1999 — no longer secure |
+| **3DES** | 168-bit (≈112-bit effective) | DES applied three times; a stop-gap, **deprecated in 2019**, may linger in legacy systems |
+| **AES** | 128 / 192 / 256-bit | Standard since **2001**; the current go-to |
+
+### Asymmetric Encryption
+
+Uses a **pair of keys** — a **public key** to encrypt and a **private key** to decrypt — also called **public key** cryptography. You share the public key freely (post it, email it, let a server hand it over); data encrypted with it can only be opened with the matching private key, which you guard.
+
+> Analogy: a mailbox. Anyone can drop a letter in through the slot (public key), but only the owner with the key can open it (private key).
+
+- Examples: **RSA**, **Diffie-Hellman** (strictly a *key-exchange* protocol — two parties agree a shared secret over an open channel, then use it with symmetric crypto), and **Elliptic Curve Cryptography (ECC)**
+- Typically **slower** and uses **larger keys**: RSA 2048 / 3072 / 4096-bit (2048 recommended minimum); Diffie-Hellman similar. **ECC** reaches comparable security with much shorter keys (a 256-bit ECC key ≈ a 3072-bit RSA key)
+- Security rests on maths that's **easy one way, infeasible to reverse** (e.g. would take millions of years with today's tech)
+
+> **How HTTPS/TLS uses both:** asymmetric crypto to *agree on a key*, then fast symmetric crypto for the actual data. (The next room covers how **certificates** confirm a public key really belongs to the site that claims it. *Alice* and *Bob* are the stock names for the two communicating parties.)
+
+### Maths: XOR & Modulo
+
+Two operations that show up throughout modern cryptography.
+
+**XOR (exclusive OR, `⊕` or `^`)** — compares two bits, returns `1` if they **differ**, `0` if they're the same:
+
+| A | B | A ⊕ B |
+|---|---|---|
+| 0 | 0 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 0 |
+
+- Bit by bit: `1010 ⊕ 1100 = 0110`
+- Useful properties: `A ⊕ A = 0`, `A ⊕ 0 = A`, commutative (`A ⊕ B = B ⊕ A`), associative
+- **As simple symmetric encryption:** ciphertext `C = P ⊕ K`. Decrypt with `C ⊕ K = (P ⊕ K) ⊕ K = P ⊕ (K ⊕ K) = P ⊕ 0 = P`. XOR flips a plaintext bit wherever the key bit is `1`; flipping the same bits again restores them, so one operation both encrypts and decrypts. (In practice you need a key as long as the plaintext.)
+
+> Analogy: stack the two numbers and ask of each column "are these different?" — yes = 1, no = 0. Like flipping light switches: flip the same ones again and you're back where you started.
+
+**Modulo (`%` or `mod`)** — the **remainder** after division. `X % Y` is what's left after removing every full `Y`:
+
+- `25 % 5 = 0`, `23 % 6 = 5`, `23 % 7 = 2`
+- Clock analogy: 10 o'clock + 5 hours shows **3**, not 15 — it wraps after 12 (`15 % 12 = 3`). The result always lands in `0 … Y−1`.
+- **Not reversible:** `x % 5 = 4` has infinitely many solutions for `x`. That one-way nature is why modulo underpins Diffie-Hellman and RSA.
+
+> **Check it in Python** — `^` is XOR, `%` is modulo. Python's `int` handles arbitrarily large numbers:
+> ```python
+> 0b1100 ^ 0b1010    # 6, i.e. 0110
+> 23 % 6             # 5
+> ```
 
 ---
 
