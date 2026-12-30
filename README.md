@@ -90,6 +90,12 @@ Personal notes from working through TryHackMe's Linux Fundamentals series, the W
   - [Symmetric Encryption](#symmetric-encryption)
   - [Asymmetric Encryption](#asymmetric-encryption)
   - [Maths: XOR & Modulo](#maths-xor--modulo)
+  - [RSA](#rsa)
+  - [Diffie-Hellman Key Exchange](#diffie-hellman-key-exchange)
+  - [Cipher Comparison](#cipher-comparison)
+  - [Digital Signatures](#digital-signatures)
+  - [Certificates & Chain of Trust](#certificates--chain-of-trust)
+  - [Dictionary & Brute-Force Attacks](#dictionary--brute-force-attacks)
 
 ---
 
@@ -1238,6 +1244,94 @@ Two operations that show up throughout modern cryptography.
 > 0b1100 ^ 0b1010    # 6, i.e. 0110
 > 23 % 6             # 5
 > ```
+
+### RSA
+
+A public-key algorithm for secure transmission over an insecure channel. Its security rests on a **one-way maths problem**: multiplying two large primes is easy, but factoring the product back into those primes is practically infeasible (real RSA uses primes of ~300 digits each; a number over ~600 digits can't be factored).
+
+**How the keys are built** (with the room's small teaching numbers):
+
+1. Pick two primes `p = 157`, `q = 199`
+2. `n = p × q = 31243`
+3. `ϕ(n) = (p − 1)(q − 1) = 156 × 198 = 30888` (count of numbers below `n` sharing no factor with it)
+4. Pick `e` relatively prime to `ϕ(n)` → `e = 163`
+5. Pick `d` so that `e × d mod ϕ(n) = 1` → `d = 379` (check: `163 × 379 = 61777`, and `61777 mod 30888 = 1`)
+6. **Public key** = `(n, e)`; **private key** = `(n, d)`
+
+**Using them:** encrypt `y = xᵉ mod n`, decrypt `x = yᵈ mod n`. Encrypt with the public key, decrypt with the private key.
+
+**CTF variables to know** (crypto challenges hand you some and ask you to recover the rest):
+
+| Letter | Meaning |
+|---|---|
+| `p`, `q` | the two large primes |
+| `n` | `p × q` |
+| `e` | public exponent (public key is `n`, `e`) |
+| `d` | private exponent (private key is `n`, `d`) |
+| `m` | the message (plaintext) |
+| `c` | the ciphertext |
+
+> Useful tools for RSA CTF challenges: **RsaCtfTool** and **rsatool**.
+
+### Diffie-Hellman Key Exchange
+
+Solves the symmetric-key sharing problem: it lets two parties **agree on a shared secret over an insecure channel**, with no pre-shared secret and without an eavesdropper learning it. The result is then used as a symmetric key.
+
+> **Paint analogy:** both agree on a common base colour (public). Each mixes in a secret colour and sends the mixture over. Each then adds their own secret to the mixture they received — both land on the same final colour, and someone who only saw the mixtures can't un-mix them.
+
+The steps (with small, insecure demo numbers):
+
+1. Agree public values: a large prime `p` and generator `g` (`0 < g < p`). E.g. `p = 29`, `g = 3`
+2. Each picks a **private** integer: Alice `a = 13`, Bob `b = 15`
+3. Each computes a **public** key: `A = gᵃ mod p = 19`, `B = gᵇ mod p = 26`
+4. They swap A and B (the "key exchange")
+5. Each computes the shared secret from the *other's* public key + their *own* private key: Alice `Bᵃ mod p = 10`, Bob `Aᵇ mod p = 10` — same result `gᵃᵇ mod p`
+
+> **Do the maths in Python**, not a basic calculator (big powers get rounded and the remainder comes out wrong). `pow(base, exp, mod)` does the power and remainder in one step:
+> ```python
+> pow(3, 13, 29)   # 19  (Alice's public key above)
+> ```
+
+RSA and Diffie-Hellman are often used together: **DH agrees the key, RSA proves identity** (digital signatures / authentication), which blocks a man-in-the-middle from impersonating the other party.
+
+### Cipher Comparison
+
+| Cipher | Type | Keys | Notes |
+|---|---|---|---|
+| **DES** | Symmetric | 56-bit | Broken (cracked in <24h back in 1999) |
+| **3DES** | Symmetric | 168-bit (≈112 effective) | DES ×3; deprecated 2019, legacy only |
+| **AES** | Symmetric | 128 / 192 / 256-bit | Current standard; fast, locks the actual data |
+| **RSA** | Asymmetric | 2048–4096-bit | Encryption, key transport, **signatures**, auth |
+| **Diffie-Hellman** | Asymmetric (key exchange) | 2048-bit+ | **Agrees** a shared key; not an encryption cipher |
+| **ECC** | Asymmetric | ~256-bit ≈ RSA 3072 | Same security with much shorter keys |
+
+> Rule of thumb: **RSA proves, Diffie-Hellman agrees, AES locks.** Asymmetric sets things up (identity + key agreement), symmetric does the bulk encryption because it's faster.
+
+### Digital Signatures
+
+Prove a message/document's **authenticity** (who made it) and **integrity** (that it wasn't changed) using asymmetric crypto — the reverse direction of encryption:
+
+- You **sign with your private key**; anyone **verifies with your public key**. Only you hold the private key, so a valid signature proves it was you.
+- In practice you sign a **hash** of the document (not the whole thing) and send both. The recipient decrypts the hash with your public key and compares it to the hash of the file they received — a match proves integrity.
+- This is *not* the same as pasting an image of a signature onto a document — that proves nothing, since anyone can copy an image.
+
+### Certificates & Chain of Trust
+
+How your browser knows the server really is the real `tryhackme.com` — **certificates**.
+
+- A certificate states the server's identity and is backed by a **chain of trust**: the site's cert is signed by an organisation, trusted by a **Certificate Authority (CA)**, which your device/OS/browser already trusts (root CAs are shipped and trusted from install time).
+- For HTTPS you need a **TLS certificate**: buy one from a CA for an annual fee, or get one free from **Let's Encrypt** for domains you own.
+
+> **ID-card analogy:** a certificate is a website's ID card, and the CA is the DMV that issues and vouches for it. Your browser trusts the DMV, so it trusts the ID.
+
+### Dictionary & Brute-Force Attacks
+
+Two ways to guess a password:
+
+- **Brute force** — try *every* possible combination. Guaranteed eventually, but can take astronomically long for a long password.
+- **Dictionary attack** — try a **list of likely passwords** (common words, leaked passwords) instead of all combinations. Much faster, because people reuse weak, common passwords. A famous wordlist is **`rockyou.txt`**; common tools are **John the Ripper** (cracking hashes offline) and **Hydra** (guessing against a live login).
+
+> **Defences:** long, unique passwords (not dictionary words), limit login attempts / lockouts, and multi-factor authentication (MFA).
 
 ---
 
