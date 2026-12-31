@@ -95,6 +95,10 @@ Personal notes from working through TryHackMe's Linux Fundamentals series, the W
   - [Cipher Comparison](#cipher-comparison)
   - [Digital Signatures](#digital-signatures)
   - [Certificates & Chain of Trust](#certificates--chain-of-trust)
+  - [SSH Keys & Authentication](#ssh-keys--authentication)
+  - [PGP, OpenPGP & GPG](#pgp-openpgp--gpg)
+  - [Hashing Basics](#hashing-basics)
+  - [Hash Collisions & the Pigeonhole Effect](#hash-collisions--the-pigeonhole-effect)
   - [Dictionary & Brute-Force Attacks](#dictionary--brute-force-attacks)
 
 ---
@@ -153,6 +157,7 @@ ssh username@ip_address
 
 > First connection asks to confirm the host's fingerprint — type `yes`.
 > Password typing is **invisible** (no dots/asterisks) — this is normal.
+> For what the fingerprint means and how to log in with a key instead, see [SSH Keys & Authentication](#ssh-keys--authentication).
 
 ### Switching Users — su
 
@@ -1315,14 +1320,176 @@ Prove a message/document's **authenticity** (who made it) and **integrity** (tha
 - In practice you sign a **hash** of the document (not the whole thing) and send both. The recipient decrypts the hash with your public key and compares it to the hash of the file they received — a match proves integrity.
 - This is *not* the same as pasting an image of a signature onto a document — that proves nothing, since anyone can copy an image.
 
+**Which key does what** (easy to mix up):
+
+| Goal | Key used first | Key used second |
+|---|---|---|
+| **Sign** | Your **private** key signs | Your **public** key verifies |
+| **Encrypt** | Recipient's **public** key locks | Recipient's **private** key unlocks |
+
+> If even one letter of the document changes after signing, its hash no longer matches the signed one and verification fails. (More on hashes in [Hashing Basics](#hashing-basics).)
+
 ### Certificates & Chain of Trust
 
 How your browser knows the server really is the real `tryhackme.com` — **certificates**.
 
 - A certificate states the server's identity and is backed by a **chain of trust**: the site's cert is signed by an organisation, trusted by a **Certificate Authority (CA)**, which your device/OS/browser already trusts (root CAs are shipped and trusted from install time).
+- The chain, step by step: your browser trusts the **root CA** → the CA vouches for the organisation that signed the cert → that signature vouches for the site.
 - For HTTPS you need a **TLS certificate**: buy one from a CA for an annual fee, or get one free from **Let's Encrypt** for domains you own.
 
 > **ID-card analogy:** a certificate is a website's ID card, and the CA is the DMV that issues and vouches for it. Your browser trusts the DMV, so it trusts the ID.
+
+### SSH Keys & Authentication
+
+SSH checks identity in **both directions**: the server proves who it is, then you prove who you are.
+
+**1. Authenticating the server.** On a first connection, SSH shows the server's **public key fingerprint** and asks if you want to continue. Answering `yes` saves the key in `known_hosts`, and later connections are silent. If the server ever presents a *different* key, SSH warns you: it may have been rebuilt, or it could be a **man-in-the-middle (MITM)** pretending to be the server. Only say `yes` to a fingerprint you trust.
+
+**2. Authenticating the client.** Either a password or, better, a **key pair**:
+
+1. Your **public** key is already in the server's `~/.ssh/authorized_keys`
+2. Your machine signs data unique to that connection with your **private** key
+3. The server verifies the signature with your public key — if it's valid, you're in
+
+The private key is never sent, so there's no password to steal on the way.
+
+> **Padlock analogy:** the public key is a padlock you can put on any server. The private key is the only thing that opens it, and it stays with you.
+
+**Commands to remember:**
+
+```bash
+ssh-keygen -t ed25519          # make a key pair
+ssh-copy-id user@host          # put your public key on the server
+chmod 600 id_ed25519           # lock down the private key (owner read/write only)
+ssh -i id_ed25519 user@host    # log in with the key
+```
+
+**Files to remember** (in `~/.ssh`):
+
+| File | Where | What it is |
+|---|---|---|
+| `id_ed25519` | Your machine | **Private** key — never share it |
+| `id_ed25519.pub` | Your machine | **Public** key — safe to share |
+| `known_hosts` | Your machine | Servers you've already trusted |
+| `authorized_keys` | The server | Public keys allowed to log in |
+
+**Key algorithms** (just recognise the names):
+
+| Name | What it is |
+|---|---|
+| **RSA** | The older classic, with long keys |
+| **DSA** | Designed only for signatures; obsolete, and removed from recent OpenSSH |
+| **ECDSA** | DSA with elliptic curves, so smaller keys for the same security |
+| **Ed25519** | Modern elliptic-curve signatures (EdDSA on Curve25519); short, fast keys |
+| **ECDSA-SK / Ed25519-SK** | **S**ecurity **K**ey versions, backed by a hardware key |
+
+> The room says SSH keys are RSA by default. Since **OpenSSH 9.5**, `ssh-keygen` defaults to **Ed25519**. Using `-t` removes the guesswork.
+
+**Looking after the private key:**
+
+- SSH refuses to use a private key that other users can read, which is why you need `chmod 600`
+- A **passphrase** encrypts the key file on your own machine. It's never sent to the server
+- To identify a key, run `ssh-keygen -l -f <keyfile>` and read the type in brackets. The file's header line can also name it, but `BEGIN OPENSSH PRIVATE KEY` doesn't tell you the algorithm
+
+> **Upgrading a shell (CTFs / authorised labs only):** a basic reverse shell is unstable. If you can write to the user's `~/.ssh/authorized_keys`, adding your own public key lets you log in over SSH for a full, stable shell. **Defence:** keep `~/.ssh` writable only by its owner, and watch `authorized_keys` for unexpected entries.
+
+### PGP, OpenPGP & GPG
+
+Three names that sound the same:
+
+| Name | What it is |
+|---|---|
+| **PGP** (Pretty Good Privacy) | The original encryption software |
+| **OpenPGP** | The open **standard** based on it |
+| **GnuPG / GPG** | The free, open-source **tool** that implements OpenPGP — the one you actually run |
+
+Used to **encrypt** files and emails (confidentiality) and to **sign** them (authenticity + integrity).
+
+- Others encrypt to you with your **public** key, and you decrypt with your **private** key
+- GPG keeps its keys in a **keyring**. You `--import` a key before you can use it
+- Private keys can be protected with a **passphrase**, as with SSH keys. Keep a secure backup: if you lose the private key, you can't read your messages
+
+> **Analogy:** importing puts a key on your key ring; decrypting uses it to open the box.
+
+| Command | What it does |
+|---|---|
+| `gpg --full-gen-key` | Make a new key pair (asks for algorithm, expiry, name, email) |
+| `gpg --import <keyfile>` | Add a key to your keyring |
+| `gpg --list-secret-keys` | Show the private keys you hold |
+| `gpg --encrypt -r <name> <file>` | Encrypt a file for recipient `<name>` |
+| `gpg --decrypt <file>` | Decrypt a file and print the result |
+| `gpg --sign <file>` | Sign a file (the output contains both file and signature) |
+| `gpg --detach-sign <file>` | Make a separate `.sig` signature file |
+| `gpg --verify <file.sig> <file>` | Check a separate signature against the file |
+
+**Typical flow on a new computer:**
+
+```bash
+gpg --import backup.key                    # 1. load your private key
+gpg --decrypt confidential_message.gpg     # 2. read the message
+```
+
+> `No secret key` means the matching private key isn't in your keyring. Check with `gpg --list-secret-keys`.
+
+### Hashing Basics
+
+A **hash** (or *digest*) is a **fingerprint for data**. Put in anything, from a password to a whole movie, and get back a short value that's always the same length.
+
+- **One way:** quick to compute, impractical to reverse. There is no key
+- **Same in, same out:** the same input always gives the same hash
+- **Avalanche effect:** change a single bit and the whole hash changes. `T` (`01010100`) and `U` (`01010101`) differ by one bit, but their hashes look nothing alike
+
+| | Encryption | Hashing |
+|---|---|---|
+| **Key?** | Yes | No |
+| **Reversible?** | Yes, with the key | No |
+| **Output size** | Grows with the input | Fixed |
+| **Used for** | Keeping data secret | Checking data |
+
+> **One line to memorise:** encryption hides data so you can get it back; hashing fingerprints data so you can check it.
+
+**Why it matters:**
+
+- **Passwords:** good sites store the *hash*, not the password. At login they hash what you typed and compare
+- **File integrity:** if the hash changed, the file changed
+
+**Reading a hash.** The output is really raw bytes, usually shown as **hexadecimal** or **base64**. One hex digit covers 4 bits, so **each byte = two hex digits** (`01010100` → `0101` `0100` → `54`). That means you can often guess the algorithm from the length:
+
+| Algorithm | Bits | Hex characters | Status |
+|---|---|---|---|
+| **MD5** | 128 | 32 | **Broken** — collisions can be engineered |
+| **SHA-1** | 160 | 40 | **Broken** — collisions can be engineered |
+| **SHA-256** | 256 | 64 | Safe for integrity checks |
+| **SHA-512** | 512 | 128 | Safe for integrity checks |
+
+> For **passwords**, use a hash built to be *slow*, such as **bcrypt** or **Argon2**. SHA-256 is fast, which helps anyone guessing passwords.
+
+```bash
+md5sum file.txt        # MD5
+sha1sum file.txt       # SHA-1
+sha256sum file.txt     # SHA-256
+sha512sum file.txt     # SHA-512
+hexdump -C file.txt    # show the file's raw bytes in hex
+```
+
+### Hash Collisions & the Pigeonhole Effect
+
+A **collision** is when two *different* inputs give the *same* hash.
+
+**The pigeonhole effect:** with more pigeons than holes, some have to share. Put 21 pigeons in 16 holes and at least one hole holds two or more.
+
+- **Pigeons** = everything you could hash (endless)
+- **Holes** = the possible hash values (limited)
+- **Two pigeons in one hole** = a collision
+
+So collisions can't be avoided completely. A good hash has so many holes that you'd practically never hit one.
+
+**How many holes?** `2^(number of bits)`:
+
+- 4-bit hash: 2⁴ = **16** values, so collisions happen all the time
+- SHA-256: **2²⁵⁶** values, a number with 78 digits
+
+**Accidental vs engineered:** a rare accidental collision is expected in theory. A hash is **broken** when attackers can create collisions *on purpose*, as with MD5 and SHA-1. The room notes that no one has made a single collision that fools both at once, but you still shouldn't trust either for passwords or data.
 
 ### Dictionary & Brute-Force Attacks
 
